@@ -42,11 +42,12 @@ export class VersionContext {
     const client = d.downloads?.client
     if (!client?.url) throw new Error(`Version "${this.entry.id}" has no client jar`)
     const local = await this.mc._local()
+    const file = local ? await local.jar(this.entry.id, client) : null
     return new Jar({
       url: client.url,
       size: client.size,
       sha1: client.sha1 ?? hashFromUrl(client.url),
-      local: local ? await local.jar(this.entry.id, client) : null,
+      local: file ? (start, end) => local.read(file, start, end) : null,
       legacyLayout: this.entry.legacyLayout,
       request: (url, init) => this.mc._request(url, init),
       store: this.mc._store

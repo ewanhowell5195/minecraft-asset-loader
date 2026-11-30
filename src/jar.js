@@ -99,17 +99,9 @@ export class Jar extends ZipSource {
   }
 
   async _readLocal(start, end, tick) {
-    const fs = await import("node:fs/promises")
-    const handle = await fs.open(this.local, "r")
-    try {
-      const bytes = new Uint8Array(end - start)
-      const { bytesRead } = await handle.read(bytes, 0, bytes.length, start)
-      if (bytesRead !== bytes.length) throw new Error("Short read")
-      tick?.(bytes.length)
-      return bytes
-    } finally {
-      await handle.close()
-    }
+    const bytes = await this.local(start, end)
+    tick?.(bytes.length)
+    return bytes
   }
 
   cached() {

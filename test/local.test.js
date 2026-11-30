@@ -9,7 +9,9 @@ import MinecraftAssets from "../src/index.js"
 import { objectUrl } from "../src/objects.js"
 import { hashFromUrl } from "../src/util.js"
 import { defaultMinecraftDir, LocalInstall } from "../src/local.js"
+import { nodeModules } from "../src/node.js"
 
+const node = await nodeModules()
 const FAKE = path.join(os.tmpdir(), "minecraft-assets-tests", "local-fake")
 const JAR_VERSION = "b1.7.3"
 const SOUND = "assets/minecraft/sounds/note/pling.ogg"
@@ -107,13 +109,13 @@ test("corrupt local files are ignored, not served", async () => {
   await fs.rm(bad, { recursive: true, force: true })
 })
 
-const realDir = defaultMinecraftDir()
+const realDir = defaultMinecraftDir(node)
 const hasReal = await fs.access(path.join(realDir, "versions")).then(() => true, () => false)
 
 test("the real install is auto-detected and serves its jars", { skip: !hasReal && "no local .minecraft on this machine" }, async t => {
   const store = new Map()
   const mc = new MinecraftAssets({ cacheAPI: { read: k => store.get(k), write: (k, d) => store.set(k, d) } })
-  const local = new LocalInstall(realDir, { get: () => undefined, set: () => {} })
+  const local = new LocalInstall(node, realDir,{ get: () => undefined, set: () => {} })
   const installed = await fs.readdir(path.join(realDir, "versions"))
 
   let version = null

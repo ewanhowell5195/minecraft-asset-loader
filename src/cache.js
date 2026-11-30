@@ -1,6 +1,4 @@
-import fs from "node:fs/promises"
-import path from "node:path"
-import os from "node:os"
+import { encoder, decoder } from "./util.js"
 
 const STORES = ["meta", "blobs"]
 const SAFE = /[^A-Za-z0-9_.%-]/g
@@ -9,7 +7,9 @@ const encodeKey = key => encodeURIComponent(key).replace(SAFE, c => "%" + c.char
 const decodeKey = name => decodeURIComponent(name)
 
 export class FileCache {
-  constructor(dir, { maxSize = 1_000_000_000, key } = {}) {
+  constructor({ fs, path, os }, dir, { maxSize = 1_000_000_000, key } = {}) {
+    this.fs = fs.promises
+    this.path = path
     this.dir = path.join(dir || path.join(os.tmpdir(), "minecraft-asset-loader"), key ?? "")
     this.maxSize = maxSize == null ? Infinity : maxSize
     this._index = null
@@ -18,7 +18,7 @@ export class FileCache {
 
   _file(store, key) {
     if (!STORES.includes(store)) throw new Error("Unknown store " + store)
-    return path.join(this.dir, store, encodeKey(key))
+    return this.path.join(this.dir, store, encodeKey(key))
   }
 
   async _ready() {
@@ -28,6 +28,7 @@ export class FileCache {
   }
 
   async _load() {
+    const { fs, path } = this
     const index = new Map()
     for (const store of STORES) {
       const dir = path.join(this.dir, store)
@@ -42,6 +43,7 @@ export class FileCache {
   }
 
   async get(store, key) {
+    const { fs, path } = this
     const file = this._file(store, key)
     const index = await this._ready()
     let data
@@ -56,14 +58,15 @@ export class FileCache {
     const rec = index.get(id)
     if (rec) rec.mtime = now
     else index.set(id, { size: data.length, mtime: now })
-    if (store === "meta") return JSON.parse(data.toString("utf8"))
+    if (store === "meta") return JSON.parse(decoder.decode(data))
     return new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
   }
 
   async set(store, key, value) {
+    const { fs, path } = this
     const file = this._file(store, key)
     const index = await this._ready()
-    const bytes = store === "meta" ? Buffer.from(JSON.stringify(value), "utf8") : value
+    const bytes = store === "meta" ? encoder.encode(JSON.stringify(value)) : value
     await fs.mkdir(path.dirname(file), { recursive: true })
     const tmp = file + ".tmp-" + Math.random().toString(36).slice(2)
     try {
@@ -80,8 +83,8 @@ export class FileCache {
   async delete(store, key) {
     const file = this._file(store, key)
     const index = await this._ready()
-    index.delete(store + "/" + path.basename(file))
-    await fs.rm(file, { force: true })
+    index.delete(store + "/" + this.path.basename(file))
+    await this.fs.rm(file, { force: true })
   }
 
   async list() {
@@ -93,14 +96,14 @@ export class FileCache {
   }
 
   async keys(store) {
-    const names = await fs.readdir(path.join(this.dir, store)).catch(() => [])
+    const names = await this.fs.readdir(this.path.join(this.dir, store)).catch(() => [])
     return names.filter(n => !n.includes(".tmp-")).map(decodeKey)
   }
 
   async clear() {
     this._index = null
     this._scan = null
-    for (const store of STORES) await fs.rm(path.join(this.dir, store), { recursive: true, force: true })
+    for (const store of STORES) await this.fs.rm(this.path.join(this.dir, store), { recursive: true, force: true })
   }
 
   async setMaxSize(maxSize) {
@@ -121,7 +124,7 @@ export class FileCache {
       if (total <= this.maxSize) break
       index.delete(id)
       total -= rec.size
-      await fs.rm(path.join(this.dir, id), { force: true }).catch(() => {})
+      await this.fs.rm(this.path.join(this.dir, id), { force: true }).catch(() => {})
     }
   }
 }

@@ -14,10 +14,6 @@
       "default": "./src/index.js"
     }
   },
-  "browser": {
-    "./src/cache.js": false,
-    "./src/zlib-node.js": false
-  },
   "files": [
     "src",
     "dist",

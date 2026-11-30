@@ -1,4 +1,5 @@
-import { isNode, encoder, decoder, define, pool, budget } from "./util.js"
+import { encoder, decoder, define, pool, budget } from "./util.js"
+import { nodeModules } from "./node.js"
 import { inflateSync } from "./inflate.js"
 
 const INLINE_INFLATE_MAX = 1 << 20
@@ -11,8 +12,9 @@ const u16 = (b, i) => b[i] | (b[i + 1] << 8)
 const u32 = (b, i) => (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0
 const u64 = (b, i) => u32(b, i) + u32(b, i + 4) * 0x100000000
 
-let nodeZlib
-const zlib = () => nodeZlib ??= import("./zlib-node.js")
+function runZlib(fn, bytes, options) {
+  return new Promise((resolve, reject) => fn(bytes, options, (err, buf) => err ? reject(err) : resolve(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength))))
+}
 
 async function transform(bytes, stream) {
   const writer = stream.writable.getWriter()
@@ -22,12 +24,14 @@ async function transform(bytes, stream) {
 }
 
 export async function inflateRaw(bytes) {
-  if (isNode) return (await zlib()).inflateRaw(bytes)
+  const node = await nodeModules()
+  if (node) return runZlib(node.zlib.inflateRaw, bytes, { chunkSize: 1 << 20 })
   return transform(bytes, new DecompressionStream("deflate-raw"))
 }
 
 export async function deflateRaw(bytes, level) {
-  if (isNode) return (await zlib()).deflateRaw(bytes, level)
+  const node = await nodeModules()
+  if (node) return runZlib(node.zlib.deflateRaw, bytes, { level: level ?? node.zlib.constants.Z_DEFAULT_COMPRESSION, chunkSize: 1 << 20 })
   return transform(bytes, new CompressionStream("deflate-raw"))
 }
 

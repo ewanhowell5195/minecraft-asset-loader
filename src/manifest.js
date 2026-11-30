@@ -1,4 +1,5 @@
-import { isNode, hashFromUrl, define, memoMap, pool } from "./util.js"
+import { hashFromUrl, define, memoMap, pool } from "./util.js"
+import { nodeModules } from "./node.js"
 
 export const MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 const BEDROCK_RELEASES = "https://api.github.com/repos/Mojang/bedrock-samples/releases"
@@ -153,13 +154,14 @@ export class Manifest {
   async _current() {
     if (this._owned) return this._state
     if (this._state && Date.now() < this._expiresAt) return this._state
+    const inNode = !!await nodeModules()
     let cached
     if (!this._state) {
       cached = await this.mc._store.get("meta", this._cacheKey)
       if (!(cached?.json?.versions && typeof cached.time === "number")) cached = undefined
       else {
         const expiresAt = cached.time + this._effectiveTtl(cached.ttl)
-        if (Date.now() < expiresAt || !isNode) {
+        if (Date.now() < expiresAt || !inNode) {
           this._state = this._build(cached.json)
           this._owned = false
           this._expiresAt = expiresAt
@@ -167,7 +169,7 @@ export class Manifest {
         }
       }
     }
-    if (this._state && !isNode && this._onUpdate) {
+    if (this._state && !inNode && this._onUpdate) {
       if (!this._pending) {
         const served = this._state
         this._pending = this._fetch()

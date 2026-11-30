@@ -7,14 +7,16 @@ import path from "node:path"
 import fs from "node:fs/promises"
 import MinecraftAssets from "../src/index.js"
 import { FileCache } from "../src/cache.js"
+import { nodeModules } from "../src/node.js"
 
+const node = await nodeModules()
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const DIR = path.join(os.tmpdir(), "minecraft-assets-tests", "cache-lru")
 const blob = n => new Uint8Array(30_000).fill(n)
 
 test("FileCache: roundtrip, stores, key encoding", async () => {
   await fs.rm(DIR, { recursive: true, force: true })
-  const c = new FileCache(DIR)
+  const c = new FileCache(node, DIR)
   await c.set("meta", "a/b:c", { hello: 1 })
   await c.set("blobs", "bytes", blob(7))
   assert.deepEqual(await c.get("meta", "a/b:c"), { hello: 1 })
@@ -27,7 +29,7 @@ test("FileCache: roundtrip, stores, key encoding", async () => {
 
 test("FileCache LRU: metadata counts toward the cap", async () => {
   await fs.rm(DIR, { recursive: true, force: true })
-  const c = new FileCache(DIR, { maxSize: 100_000 })
+  const c = new FileCache(node, DIR, { maxSize: 100_000 })
   await c.set("meta", "big-listing", { pad: "x".repeat(40_000) })
   await sleep(15); await c.set("blobs", "b1", blob(1))
   await sleep(15); await c.set("blobs", "b2", blob(2))
@@ -38,7 +40,7 @@ test("FileCache LRU: metadata counts toward the cap", async () => {
 
 test("FileCache LRU: recently read entries survive", async () => {
   await fs.rm(DIR, { recursive: true, force: true })
-  const c = new FileCache(DIR, { maxSize: 100_000 })
+  const c = new FileCache(node, DIR, { maxSize: 100_000 })
   await c.set("meta", "listing", { pad: "x".repeat(30_000) })
   await sleep(15); await c.set("blobs", "b1", blob(1))
   await sleep(15); await c.get("meta", "listing")
@@ -49,7 +51,7 @@ test("FileCache LRU: recently read entries survive", async () => {
 })
 
 test("FileCache LRU: survives a restart via mtimes", async () => {
-  const c = new FileCache(DIR, { maxSize: 100_000 })
+  const c = new FileCache(node, DIR, { maxSize: 100_000 })
   await sleep(15); await c.get("meta", "listing")
   await sleep(15); await c.set("blobs", "b4", blob(4))
   await sleep(15); await c.set("blobs", "b5", blob(5))
@@ -59,7 +61,7 @@ test("FileCache LRU: survives a restart via mtimes", async () => {
 
 test("FileCache: no cap means no eviction; clear wipes", async () => {
   await fs.rm(DIR, { recursive: true, force: true })
-  const c = new FileCache(DIR, { maxSize: Infinity })
+  const c = new FileCache(node, DIR, { maxSize: Infinity })
   for (let i = 0; i < 10; i++) await c.set("blobs", "b" + i, blob(i))
   assert.equal((await c.keys("blobs")).length, 10)
   await c.clear()

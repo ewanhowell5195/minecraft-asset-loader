@@ -1,4 +1,5 @@
-import { isNode, encoder, decoder } from "./util.js"
+import { encoder, decoder } from "./util.js"
+import { nodeModules } from "./node.js"
 
 async function swallow(fn) {
   try {
@@ -42,9 +43,12 @@ function apiBackend(api) {
 
 function builtinBackend(dir, maxSize, key) {
   let impl
-  const load = () => impl ??= isNode
-    ? import("./cache.js").then(m => new m.FileCache(dir, { maxSize, key }))
-    : import("./opfs-cache.js").then(m => new m.OpfsCache(dir, { maxSize, key }))
+  async function open() {
+    const found = await nodeModules()
+    if (found) return new (await import("./cache.js")).FileCache(found, dir, { maxSize, key })
+    return new (await import("./opfs-cache.js")).OpfsCache(dir, { maxSize, key })
+  }
+  const load = () => impl ??= open()
   load().catch(() => {})
   return {
     get: async (store, key) => (await load()).get(store, key),

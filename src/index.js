@@ -4,7 +4,8 @@ import { VersionContext } from "./version.js"
 import { createStore } from "./store.js"
 import { objectUrl } from "./objects.js"
 import { buildZip, packEntry, decodeEntry, readZip, writeZip } from "./zip.js"
-import { isNode, decoder, pool, budget, pathFilter, define, memo, memoMap } from "./util.js"
+import { decoder, pool, budget, pathFilter, define, memo, memoMap } from "./util.js"
+import { nodeModules } from "./node.js"
 
 export { VersionType, LEGACY_ASSETS_BEFORE, readZip, writeZip }
 
@@ -87,9 +88,11 @@ export default class MinecraftAssets {
 
   _local() {
     return memo(this, "_localInstall", async () => {
-      if (!isNode || this._minecraftDir === false || this._type === "bedrock") return null
+      if (this._minecraftDir === false || this._type === "bedrock") return null
+      const node = await nodeModules()
+      if (!node) return null
       const { LocalInstall, defaultMinecraftDir } = await import("./local.js")
-      return new LocalInstall(typeof this._minecraftDir === "string" ? this._minecraftDir : defaultMinecraftDir(), this._store)
+      return new LocalInstall(node, typeof this._minecraftDir === "string" ? this._minecraftDir : defaultMinecraftDir(node), this._store)
     })
   }
 
@@ -101,7 +104,7 @@ export default class MinecraftAssets {
     try {
       res = await fetch(target, init)
     } catch (e) {
-      if (isNode) throw e
+      if (await nodeModules()) throw e
       throw new Error(`Fetch failed for ${target}. If this is a cross-origin request, the host may not allow it and a proxy is needed (see the proxy option)`, { cause: e })
     }
     if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${url}`)
@@ -424,7 +427,10 @@ export default class MinecraftAssets {
       return buildZip(items, pause)
     }
 
-    const [fs, nodePath] = await Promise.all([import("node:fs/promises"), import("node:path")])
+    const node = await nodeModules()
+    if (!node) throw new Error("Exporting to a folder needs Node.js. Leave out dir to get a zip")
+    const fs = node.fs.promises
+    const nodePath = node.path
     await pool(wanted, concurrency, async f => {
       let bytes
       if (!f.hash) {
