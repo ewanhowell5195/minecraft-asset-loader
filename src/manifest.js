@@ -161,7 +161,7 @@ export class Manifest {
       if (!(cached?.json?.versions && typeof cached.time === "number")) cached = undefined
       else {
         const expiresAt = cached.time + this._effectiveTtl(cached.ttl)
-        if (Date.now() < expiresAt || !inNode) {
+        if (Date.now() < expiresAt || !inNode || this._onUpdate) {
           this._state = this._build(cached.json)
           this._owned = false
           this._expiresAt = expiresAt
@@ -169,7 +169,7 @@ export class Manifest {
         }
       }
     }
-    if (this._state && !inNode && this._onUpdate) {
+    if (this._state && this._onUpdate) {
       if (!this._pending) {
         const served = this._state
         this._pending = this._fetch()

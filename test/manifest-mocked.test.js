@@ -104,6 +104,26 @@ test("a cached manifest serves fresh instances until it expires", async () => {
   assert.equal(count(), 2, "an expired cached copy is refetched")
 })
 
+test("onManifestUpdate serves the expired manifest and reports the refreshed one", async () => {
+  const count = mockFetch()
+  const store = new Map()
+  const api = { read: k => store.get(k), write: (k, d) => store.set(k, d) }
+  const updates = []
+  const options = { cacheAPI: api, manifestExpiry: 0, onManifestUpdate: manifest => updates.push(manifest.peek("release").id) }
+
+  const a = new MinecraftAssets(options)
+  assert.equal((await a.manifest.latest()).release.id, "fake-1", "nothing cached yet, so awaited")
+  assert.equal((await a.manifest.latest()).release.id, "fake-1", "expired copy served")
+  await sleep(50)
+  assert.deepEqual(updates, ["fake-2"])
+
+  const b = new MinecraftAssets(options)
+  assert.equal((await b.manifest.latest()).release.id, "fake-2", "expired cached copy served to a new instance")
+  await sleep(50)
+  assert.deepEqual(updates, ["fake-2", "fake-3"])
+  assert.equal(count(), 3)
+})
+
 test("update(json): cloned, owned, never refetched, replaceable", async () => {
   const count = mockFetch()
   const mine = manifestJson(99)
